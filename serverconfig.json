@@ -1,0 +1,22 @@
+{
+    "tracker": "kcf",
+    "protocol":"zeromq",
+    "numbaOptimization":1,
+    "batching":1,
+    "yolo-version":8,
+    "maxsuspects":3,
+    "trust_level":1,
+    "reid_trust_level":1,
+    "objects_to_consider_as_features":["person", "backpack", "handbag", "suitcase"],
+    "debugmode":1,
+    "max_reid_frames":60000,
+    "yolo_model_path":"./yolov8n.pt",
+    "ports": {
+    "zeromq": [5555],
+    "http": [5556],
+    "async_http": [5555, 5556],
+    "websocket": [5555, 5556]
+    },
+    "Logging":0,
+    "metrics_log_path":"./metrics/test_server.csv"
+}
