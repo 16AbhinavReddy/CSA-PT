@@ -67,6 +67,11 @@ pip install -r requirements/server-requirements.txt
 pip install -r requirements/client-requirements.txt
 ```
 
+Once you install the server dependencies, make sure you install the following versions of PyTorch
+
+```bash
+pip install torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu118
+```
 ---
 
 ## Dataset Preparation
