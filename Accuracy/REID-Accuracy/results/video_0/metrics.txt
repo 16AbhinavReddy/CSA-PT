@@ -1,0 +1,14 @@
+{
+    "Abhinav": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "miou": 0
+    },
+    "Chakra": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "miou": 0
+    }
+}

@@ -1,0 +1,19 @@
+{
+  "video_url": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/0auto_converted.mp4",
+  "resolved_video_source": "D:\\BTP_PERSONREID\\TransferNow-20250815ofiFE5eD\\0auto_converted.mp4",
+  "device": "cuda",
+  "frame_samples": 240,
+  "frames_used_for_yolo_benchmark": 240,
+  "reid_crops_found": 10,
+  "reid_crops_used_for_benchmark": 40,
+  "max_batch_size": 40,
+  "warmup_batches": 2,
+  "outputs": {
+    "sample_frames": "C:\\Users\\Vipin Gautam.DESKTOP-CEOJEBC\\OneDrive\\Desktop\\BTP\\Final Reviewed version\\Accuracy\\Fresh_Start_Person_REID\\Performance\\benchmark_outputs\\sample_frames.png",
+    "plot_batch_time": "C:\\Users\\Vipin Gautam.DESKTOP-CEOJEBC\\OneDrive\\Desktop\\BTP\\Final Reviewed version\\Accuracy\\Fresh_Start_Person_REID\\Performance\\benchmark_outputs\\benchmark_plot.png",
+    "plot_per_image_time": "C:\\Users\\Vipin Gautam.DESKTOP-CEOJEBC\\OneDrive\\Desktop\\BTP\\Final Reviewed version\\Accuracy\\Fresh_Start_Person_REID\\Performance\\benchmark_outputs\\benchmark_per_image_plot.png",
+    "yolo_csv": "C:\\Users\\Vipin Gautam.DESKTOP-CEOJEBC\\OneDrive\\Desktop\\BTP\\Final Reviewed version\\Accuracy\\Fresh_Start_Person_REID\\Performance\\benchmark_outputs\\yolo_benchmark.csv",
+    "reid_csv": "C:\\Users\\Vipin Gautam.DESKTOP-CEOJEBC\\OneDrive\\Desktop\\BTP\\Final Reviewed version\\Accuracy\\Fresh_Start_Person_REID\\Performance\\benchmark_outputs\\reid_benchmark.csv",
+    "combined_csv": "C:\\Users\\Vipin Gautam.DESKTOP-CEOJEBC\\OneDrive\\Desktop\\BTP\\Final Reviewed version\\Accuracy\\Fresh_Start_Person_REID\\Performance\\benchmark_outputs\\combined_benchmark.csv"
+  }
+}

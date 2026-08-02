@@ -1,0 +1,14 @@
+[
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/0auto_converted.mp4", "gt": "./finaldatasetlabels/0.txt", "start": 4000, "end": 7000},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/1auto_converted.mp4", "gt": "./finaldatasetlabels/1.txt", "start": 14000, "end": 16000},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/2auto_converted.mp4", "gt": "./finaldatasetlabels/2.txt", "start": 15000, "end": 21000},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/3auto_converted.mp4", "gt": "./finaldatasetlabels/3.txt", "start": 22000, "end": 26084},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/4auto_converted.mp4", "gt": "./finaldatasetlabels/4.txt", "start": 21000, "end": 26400},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/5auto_converted.mp4", "gt": "./finaldatasetlabels/5.txt", "start": 15000, "end": 26500},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/6auto_converted.mp4", "gt": "./finaldatasetlabels/6.txt", "start": 11000, "end": 15000},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/7auto_converted.mp4", "gt": "./finaldatasetlabels/7.txt", "start": 6000, "end": 9000},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/8auto_converted.mp4", "gt": "./finaldatasetlabels/8.txt", "start": 8500, "end": 12000},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/9auto_converted.mp4", "gt": "./finaldatasetlabels/9.txt", "start": 1, "end": 3500},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/10auto_converted.mp4", "gt": "./finaldatasetlabels/10.txt", "start": 3000, "end": 5000},
+    {"video": "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/11auto_converted.mp4", "gt": "./finaldatasetlabels/11.txt", "start": 1, "end": 2000}
+]

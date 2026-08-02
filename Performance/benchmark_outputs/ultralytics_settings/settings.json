@@ -1,0 +1,20 @@
+{
+  "settings_version": "0.0.6",
+  "datasets_dir": "C:\\Users\\dell\\Desktop\\BTP_Logic\\Fresh_Start_Person_REID\\datasets",
+  "weights_dir": "weights",
+  "runs_dir": "runs",
+  "uuid": "c2f634677f6d4d4aaa91ab49b0677ebf84cc6f2689dfda438a7184cac175e1e2",
+  "sync": true,
+  "api_key": "",
+  "openai_api_key": "",
+  "clearml": true,
+  "comet": true,
+  "dvc": true,
+  "hub": true,
+  "mlflow": true,
+  "neptune": true,
+  "raytune": true,
+  "tensorboard": true,
+  "wandb": true,
+  "vscode_msg": true
+}
