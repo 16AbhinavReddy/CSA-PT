@@ -5,75 +5,128 @@ import msgpack
 import numpy as np
 import time
 
+# --------------------------------
 # Initialize ZeroMQ
+# --------------------------------
+
 context = zmq.Context()
 socket = context.socket(zmq.REP)
+
 socket.bind("tcp://*:5555")
 
 print("Server listening on port 5555...")
+print("Waiting for video frames...\n")
+
+# --------------------------------
+# Statistics
+# --------------------------------
 
 frame_count = 0
 fps_start = time.perf_counter()
-display_fps = 0.0
+server_fps = 0.0
 
-while True:
-    # Receive MessagePack data
-    data = socket.recv()
+# --------------------------------
+# Receive and process video
+# --------------------------------
 
-    # Decode MessagePack
-    message = msgpack.unpackb(data, raw=False)
+try:
 
-    # Handle termination
-    if message["type"] == "end":
-        socket.send(msgpack.packb({"status": "done"}))
-        break
+    while True:
 
-    frame_id = message["frame_id"]
-    frame_bytes = message["frame"]
+        # Step 1: Receive raw ZeroMQ message
+        data = socket.recv()
 
-    # Decode JPEG frame
-    np_array = np.frombuffer(frame_bytes, dtype=np.uint8)
-    frame = cv2.imdecode(np_array, cv2.IMREAD_COLOR)
+        # --------------------------------
+        # Step 2: Acknowledge immediately
+        # BEFORE MessagePack/JPEG decoding
+        # --------------------------------
 
-    if frame is None:
-        socket.send(msgpack.packb({
-            "frame_id": frame_id,
-            "status": "decode_error"
-        }))
-        continue
+        socket.send(b"ACK")
 
-    # Calculate display FPS
-    frame_count += 1
-    elapsed = time.perf_counter() - fps_start
+        # --------------------------------
+        # Step 3: Decode MessagePack
+        # --------------------------------
 
-    if elapsed >= 1.0:
-        display_fps = frame_count / elapsed
-        frame_count = 0
-        fps_start = time.perf_counter()
+        message = msgpack.unpackb(
+            data,
+            raw=False
+        )
 
-    # Display FPS on video
-    cv2.putText(
-        frame,
-        f"Server FPS: {display_fps:.2f}",
-        (20, 40),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        1,
-        (0, 255, 0),
-        2
-    )
+        # Handle termination
+        if message["type"] == "end":
+            break
 
-    cv2.imshow("Received Video - Server", frame)
-    cv2.waitKey(1)
+        frame_id = message["frame_id"]
+        frame_bytes = message["frame"]
 
-    # Acknowledge frame reception
-    socket.send(msgpack.packb({
-        "frame_id": frame_id,
-        "status": "received"
-    }))
+        # --------------------------------
+        # Step 4: JPEG decoding
+        # --------------------------------
 
-cv2.destroyAllWindows()
-socket.close()
-context.term()
+        np_array = np.frombuffer(
+            frame_bytes,
+            dtype=np.uint8
+        )
 
-print("Server stopped.")
+        frame = cv2.imdecode(
+            np_array,
+            cv2.IMREAD_COLOR
+        )
+
+        if frame is None:
+            continue
+
+        # --------------------------------
+        # Step 5: Calculate server FPS
+        # --------------------------------
+
+        frame_count += 1
+
+        elapsed = time.perf_counter() - fps_start
+
+        if elapsed >= 1.0:
+
+            server_fps = frame_count / elapsed
+
+            frame_count = 0
+            fps_start = time.perf_counter()
+
+        # --------------------------------
+        # Step 6: Display FPS and frame ID
+        # --------------------------------
+
+        cv2.putText(
+            frame,
+            f"Server FPS: {server_fps:.2f}",
+            (20, 40),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            1,
+            (0, 255, 0),
+            2
+        )
+
+        cv2.putText(
+            frame,
+            f"Frame ID: {frame_id}",
+            (20, 80),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.8,
+            (0, 255, 0),
+            2
+        )
+
+        cv2.imshow(
+            "Received Video - Server",
+            frame
+        )
+
+        cv2.waitKey(1)
+
+finally:
+
+    cv2.destroyAllWindows()
+    socket.close()
+    context.term()
+
+print("\nServer stopped.")
 
