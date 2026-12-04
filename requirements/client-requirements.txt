@@ -1,4 +1,4 @@
-opencv-python-headless==4.12.0.88
+opencv-python==4.12.0.88
 PyQt5==5.15.11
 pyzmq==27.0.1
 aiohttp==3.12.15
@@ -9,3 +9,4 @@ pandas==2.3.1
 tornado==6.4
 requests
 websockets
+psutil>=6.0,<8

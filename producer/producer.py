@@ -717,6 +717,7 @@
 
 import time
 import struct
+import os
 import cv2
 from multiprocessing import shared_memory
 
@@ -729,6 +730,7 @@ from producer.port_router import SuspectPortRouter
 from producer.zmq_transport import ZMQSuspectTransport
 from producer.http_transport import HTTPSuspectTransport
 from producer.websocket_transport import WebSocketSuspectTransport
+from producer.saturation_metrics import SaturationMetricsWriter
 from .camerarecommender import CameraRecommender
 from concurrent.futures import ThreadPoolExecutor
 
@@ -748,10 +750,20 @@ def producer(cfg):
     skips_count = 0
     CPU_UTILIZE = cfg.get("CPUUtilize", 1)
 
-    MEASURE = cfg.get("measure_metrics", False)
+    saturation_dir = os.environ.get("CSA_PT_SATURATION_DIR")
+    saturation_writer = None
+    if saturation_dir:
+        saturation_writer = SaturationMetricsWriter(
+            os.path.join(saturation_dir, "tracking.csv")
+        )
+        print(f"[SATURATION] Writing tracking metrics to {saturation_dir}")
+
+    # The experiment runner uses actual manually selected POIs. Disable the
+    # legacy synthetic-suspect benchmark so it cannot add load or clear them.
+    MEASURE = cfg.get("measure_metrics", False) and not saturation_dir
     FRAME_LIMIT = cfg.get("metrics_frame_count", 100)
     METRIC_FILE = cfg.get("metrics_output_file", "metrics.txt")
-    PERFORMANCE_MEASURING = cfg.get("PerformanceMeasuring", False)
+    PERFORMANCE_MEASURING = cfg.get("PerformanceMeasuring", False) and not saturation_dir
     METRICS_SUSPECT_IMAGE = cfg.get("MetricsSuspectImage", "")
     METRICS_CAMERA_ID = cfg.get("MetricsCameraId", 9)
     METRICS_FRAME_COUNT = cfg.get("MetricsFrameCount", 2000)
@@ -899,6 +911,7 @@ def producer(cfg):
 
     try:
         while not struct.unpack_from("I", control.buf, EXIT_FLAG)[0]:
+            cycle_started = time.perf_counter()
 
             if performance_state["enabled"] and not performance_state["completed"]:
                 measuring_active = performance_state["started"]
@@ -1292,7 +1305,7 @@ def producer(cfg):
 
                 return local_pending
 
-            t1 = time.time()
+            t1 = time.perf_counter()
 
             if CPU_UTILIZE == 1:
                 pending = collect_pending_requests()
@@ -1332,7 +1345,7 @@ def producer(cfg):
 
                 pending = collect_pending_requests()
 
-            t2 = time.time()
+            t2 = time.perf_counter()
             # -------------------------------------------------
             # STEP 4: WAIT FOR RESPONSES
             # -------------------------------------------------
@@ -1379,7 +1392,7 @@ def producer(cfg):
                     tracking_manager.suspects.pop(user_id, None)
                     user_to_server.pop(user_id, None)
 
-            t3 = time.time()
+            t3 = time.perf_counter()
             # print("Reading Time:",t2-t1)
             # print("TAT:",t3-t1)
             # -------------------------------------------------
@@ -1518,11 +1531,28 @@ def producer(cfg):
                 frames_measured = 0
                 measuring_active = False
 
+            if saturation_writer:
+                poi_count = sum(
+                    suspect_id != METRICS_SUSPECT_ID
+                    for suspect_id in tracking_manager.suspects
+                )
+                saturation_writer.record(
+                    loop_ms=(time.perf_counter() - cycle_started) * 1000.0,
+                    backend_ms=(t3 - t1) * 1000.0 if pending else None,
+                    display_fps=current_visible_fps,
+                    poi_count=poi_count,
+                    active_cameras=len(display_map),
+                    backend_cameras=len(backend_required),
+                )
+
             struct.pack_into("I", control.buf, FRAME_IDX, frame_id & 1)
             frame_id += 1
 
     finally:
         print("[PRODUCER] Sending CLEAR ALL to backend servers...")
+
+        if saturation_writer:
+            saturation_writer.close()
 
         try:
             for addr in cfg["server_addresses"][protocol]:
