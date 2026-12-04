@@ -12,7 +12,7 @@
     "max_reid_frames":60000,
     "yolo_model_path":"./yolov8n.pt",
     "ports": {
-    "zeromq": [5555],
+    "zeromq": [5555, 5557],
     "http": [5556],
     "async_http": [5555, 5556],
     "websocket": [5555, 5556]
