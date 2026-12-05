@@ -1,6 +1,6 @@
 # POI saturation run
 
-This runner launches the client and captures a time series while you select POIs manually. Start the server separately first.
+This runner launches the client and captures a time series while you select POIs manually. Start the server separately first. By default it looks for the server process on the same node. Use the SSH options below to collect server CPU, RAM, and GPU metrics from a separate node.
 
 ## Run
 
@@ -10,17 +10,35 @@ This runner launches the client and captures a time series while you select POIs
 
 The script reads the active POI count directly from the client, checks the server port, and samples every second by default. Use `--sample-seconds 2` to reduce monitoring overhead, or `--run-name trial_a` to name an output folder.
 
+## Separate client and server nodes
+
+1. Check out this branch on the server node so `Performance/server_resource_agent.py` is present. Install the server requirements (including `psutil`) in the server environment.
+2. Configure the client's `server_addresses` with the server node's reachable LAN address, and ensure the server port is reachable from the client.
+3. Set up OpenSSH key authentication from the client node to the server node. The remote command must be able to run the server node's Python and read `Performance/server_resource_agent.py`.
+4. Start `server.py` on the server node as usual. On the client node, run this from the client virtual environment, replacing the address and paths:
+
+```powershell
+python Performance\run_saturation_experiment.py `
+  --server-host 192.168.1.20 --server-port 5555 `
+  --server-ssh abhin@192.168.1.20 `
+  --server-agent-path 'C:\CSA-PT\Performance\server_resource_agent.py' `
+  --server-python 'C:\CSA-PT\venv-server\Scripts\python.exe' `
+  --server-shell windows
+```
+
+For a POSIX server node, use its absolute script/Python paths and omit `--server-shell windows` (the default is `posix`). The client runner starts the remote sampler over SSH and sends it a stop signal when the client exits. SSH must be noninteractive (key authentication and a trusted host key); password prompts are disabled so they cannot stall the capture.
+
 ## Output
 
 Each run creates `Performance/saturation_runs/<run-name>/` with:
 
 - `tracking.csv`: active POI count, full client-loop mean and p95 latency, backend request-cycle latency, producer loop FPS, the UI's visual FPS value, and active/backend camera counts.
-- `resources.csv`: CPU and resident memory for every Python process in `venv-client` and `venv-server`, including PID. CPU percentages are reported both per logical core and normalized to total host capacity.
-- `gpu.csv`: system GPU utilization and memory, plus best-effort GPU memory per process in `resources.csv` when NVIDIA exposes it.
-- `summary_by_poi.csv`: POI count, number of tracking windows, mean loop latency, average and peak client/server CPU and RAM, and the GPU measurements.
+- `resources.csv`: CPU and resident memory for every sampled client/server process, including PID. CPU percentages are reported per logical core and normalized to the logical CPU count of that node. Remote server rows arrive over SSH.
+- `gpu.csv`: system GPU utilization and memory. `host_role` identifies whether a GPU sample came from the client or server node. Per-process GPU memory is also recorded in `resources.csv` when NVIDIA exposes it.
+- `summary_by_poi.csv`: POI count, number of tracking windows, mean loop latency, average and peak client/server CPU and RAM, client GPU measurements, and separate server GPU measurements when remote sampling is enabled.
 
 `tracking_windows` is the number of aggregation rows recorded for a POI count. Each row is nominally about one second, but a window can be shorter when the POI count changes or longer if sampling is delayed. It is not a count of people, frames, or tracking sessions. For more precise elapsed time, sum `window_seconds` for that POI count in `tracking.csv`.
 
-Full-loop latency covers one client iteration: frame reads, request/response work, and display-buffer writes. Backend-cycle latency covers the request/response portion measured by the client. Producer loop FPS is the number of completed client iterations per second; visual FPS uses the same corrected value shown in the UI. GPU utilization and total GPU memory are system-wide; per-process GPU memory can be unavailable with Windows WDDM drivers.
+Full-loop latency covers one client iteration: frame reads, request/response work, and display-buffer writes. Backend-cycle latency covers the request/response portion measured by the client. Producer loop FPS is the number of completed client iterations per second; visual FPS uses the same corrected value shown in the UI. GPU utilization and total GPU memory are system-wide per node; per-process GPU memory can be unavailable with Windows WDDM drivers.
 
 Compare the stable windows at each POI count. A saturation point typically appears as sustained FPS decline and latency increase while CPU/GPU utilization or memory approaches its limit. `backend_camera_count` helps identify runs where camera workload changed along with POI count.

@@ -6,13 +6,16 @@ The script launches main.py; manually select and remove POIs in its UI.
 
 import argparse
 import csv
+import json
 import os
 import shutil
+import shlex
 import socket
 import statistics
 import subprocess
 import sys
 import time
+import threading
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -22,6 +25,14 @@ import psutil
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TRACKING_CSV = "tracking.csv"
+RESOURCE_FIELDS = [
+    "timestamp_local", "poi_count", "role", "pid", "parent_pid", "process_name", "executable",
+    "cpu_pct_one_core", "cpu_pct_host", "rss_mb", "gpu_memory_mb",
+]
+GPU_FIELDS = [
+    "timestamp_local", "poi_count", "host_role", "gpu_index", "gpu_util_pct",
+    "gpu_memory_used_mb", "gpu_memory_total_mb", "gpu_memory_pct",
+]
 
 
 def parse_number(value):
@@ -65,7 +76,7 @@ def find_server_root(repo_root):
     return None
 
 
-def process_groups(client_pid, server_pid, server_env):
+def process_groups(client_pid, server_pid, server_env, include_server=True):
     groups = {"client": {}, "server": {}}
     for role, root_pid in (("client", client_pid), ("server", server_pid)):
         if root_pid is None:
@@ -80,7 +91,7 @@ def process_groups(client_pid, server_pid, server_env):
 
     # Include the venv-server process tree if its launcher command line was
     # hidden by Windows; descendants of a detected server root remain preferred.
-    if server_pid is None:
+    if include_server and server_pid is None:
         server_prefix = os.path.normcase(str(server_env.resolve())) + os.sep
         for proc in psutil.process_iter(attrs=["pid", "exe"]):
             try:
@@ -90,6 +101,33 @@ def process_groups(client_pid, server_pid, server_env):
             except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
                 continue
     return groups
+
+
+def collect_remote_rows(ssh_process, run_dir, pending_rows, errors, ready_event):
+    """Read JSONL samples from the remote agent while SSH remains connected."""
+    tracking_path = run_dir / TRACKING_CSV
+    for line in ssh_process.stdout:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            errors.append(line)
+            continue
+        item["timestamp_local"] = datetime.now().astimezone().isoformat(timespec="milliseconds")
+        item["poi_count"] = latest_poi_count(tracking_path)
+        row_type = item.pop("type", "")
+        if row_type == "status":
+            if item.get("message") == "ready":
+                ready_event.set()
+            continue
+        if row_type == "resource":
+            item["role"] = "server"
+            pending_rows.append(("resource", item))
+        elif row_type == "gpu":
+            item["host_role"] = "server"
+            pending_rows.append(("gpu", item))
 
 
 def query_nvidia_smi(nvidia_smi):
@@ -178,7 +216,7 @@ def write_summary(run_dir):
         if sample["cpu_present"]:
             resource_by_count[count][role].append(sample)
 
-    gpu_by_count = defaultdict(list)
+    gpu_by_count = defaultdict(lambda: defaultdict(list))
     if gpu_path.exists():
         with gpu_path.open("r", newline="", encoding="utf-8") as handle:
             for row in csv.DictReader(handle):
@@ -186,7 +224,7 @@ def write_summary(run_dir):
                     count = int(row["poi_count"])
                 except (KeyError, TypeError, ValueError):
                     continue
-                gpu_by_count[count].append(row)
+                gpu_by_count[count][row.get("host_role") or "client"].append(row)
 
     poi_counts = sorted(set(tracking_by_count) | set(resource_by_count) | set(gpu_by_count))
     fields = [
@@ -196,7 +234,8 @@ def write_summary(run_dir):
         "server_cpu_avg_host_pct", "server_cpu_peak_host_pct",
         "server_ram_avg_mb", "server_ram_peak_mb", "gpu_util_avg_pct",
         "gpu_util_peak_pct", "gpu_memory_avg_mb", "gpu_memory_peak_mb",
-        "gpu_memory_peak_pct",
+        "gpu_memory_peak_pct", "server_gpu_util_avg_pct", "server_gpu_util_peak_pct",
+        "server_gpu_memory_avg_mb", "server_gpu_memory_peak_mb", "server_gpu_memory_peak_pct",
     ]
     summary_path = run_dir / "summary_by_poi.csv"
     with summary_path.open("w", newline="", encoding="utf-8") as handle:
@@ -218,7 +257,7 @@ def write_summary(run_dir):
                 row[f"{role}_cpu_peak_host_pct"] = round(max(cpus), 3) if cpus else ""
                 row[f"{role}_ram_avg_mb"] = round(statistics.fmean(rss_values), 1) if rss_values else ""
                 row[f"{role}_ram_peak_mb"] = round(max(rss_values), 1) if rss_values else ""
-            gpu_rows = gpu_by_count[count]
+            gpu_rows = gpu_by_count[count]["client"]
             util = [parse_number(x.get("gpu_util_pct", "")) for x in gpu_rows]
             util = [x for x in util if x is not None]
             used = [parse_number(x.get("gpu_memory_used_mb", "")) for x in gpu_rows]
@@ -230,6 +269,18 @@ def write_summary(run_dir):
             row["gpu_memory_avg_mb"] = round(statistics.fmean(used), 1) if used else ""
             row["gpu_memory_peak_mb"] = round(max(used), 1) if used else ""
             row["gpu_memory_peak_pct"] = round(max(memory_pct), 2) if memory_pct else ""
+            server_gpu_rows = gpu_by_count[count]["server"]
+            server_util = [parse_number(x.get("gpu_util_pct", "")) for x in server_gpu_rows]
+            server_util = [x for x in server_util if x is not None]
+            server_used = [parse_number(x.get("gpu_memory_used_mb", "")) for x in server_gpu_rows]
+            server_used = [x for x in server_used if x is not None]
+            server_pct = [parse_number(x.get("gpu_memory_pct", "")) for x in server_gpu_rows]
+            server_pct = [x for x in server_pct if x is not None]
+            row["server_gpu_util_avg_pct"] = round(statistics.fmean(server_util), 3) if server_util else ""
+            row["server_gpu_util_peak_pct"] = round(max(server_util), 3) if server_util else ""
+            row["server_gpu_memory_avg_mb"] = round(statistics.fmean(server_used), 1) if server_used else ""
+            row["server_gpu_memory_peak_mb"] = round(max(server_used), 1) if server_used else ""
+            row["server_gpu_memory_peak_pct"] = round(max(server_pct), 2) if server_pct else ""
             writer.writerow(row)
     return summary_path
 
@@ -239,10 +290,17 @@ def main():
     parser.add_argument("--sample-seconds", type=float, default=1.0, help="Resource sampling interval (default: 1 second).")
     parser.add_argument("--server-host", default="127.0.0.1", help="Server address used for the local port readiness check.")
     parser.add_argument("--server-port", type=int, default=5555, help="ZeroMQ server port used for readiness check.")
+    parser.add_argument("--server-ssh", help="SSH destination for a server on another node, e.g. user@10.0.0.12.")
+    parser.add_argument("--server-agent-path", help="Absolute path to Performance/server_resource_agent.py on the server node.")
+    parser.add_argument("--server-python", default="python", help="Python command on the server node (default: python).")
+    parser.add_argument("--server-shell", choices=("posix", "windows"), default="posix",
+                        help="Remote command shell used by SSH (default: posix).")
     parser.add_argument("--run-name", help="Optional name for this output folder.")
     args = parser.parse_args()
     if args.sample_seconds <= 0:
         parser.error("--sample-seconds must be greater than zero")
+    if args.server_ssh and not args.server_agent_path:
+        parser.error("--server-agent-path is required with --server-ssh")
 
     client_env = (REPO_ROOT / "venv-client").resolve()
     server_env = (REPO_ROOT / "venv-server").resolve()
@@ -263,8 +321,10 @@ def main():
     except OSError:
         print(f"[SATURATION] WARNING: cannot connect to {args.server_host}:{args.server_port}; start server.py first.")
 
-    server_pid = find_server_root(REPO_ROOT)
-    if server_pid is None:
+    server_pid = None if args.server_ssh else find_server_root(REPO_ROOT)
+    if args.server_ssh:
+        print(f"[SATURATION] Server process/GPU metrics will be streamed over SSH from {args.server_ssh}.")
+    elif server_pid is None:
         print("[SATURATION] WARNING: server PID not found; server CPU/RAM may be missing from this run.")
     else:
         print(f"[SATURATION] Monitoring server process tree rooted at PID {server_pid}")
@@ -281,17 +341,41 @@ def main():
 
     resources_path = run_dir / "resources.csv"
     gpu_path = run_dir / "gpu.csv"
-    resource_fields = [
-        "timestamp_local", "poi_count", "role", "pid", "parent_pid", "process_name", "executable",
-        "cpu_pct_one_core", "cpu_pct_host", "rss_mb", "gpu_memory_mb",
-    ]
-    gpu_fields = [
-        "timestamp_local", "poi_count", "gpu_index", "gpu_util_pct",
-        "gpu_memory_used_mb", "gpu_memory_total_mb", "gpu_memory_pct",
-    ]
+    resource_fields = RESOURCE_FIELDS
+    gpu_fields = GPU_FIELDS
     process_cache = {}
     warned_gpu = False
     host_cpus = max(1, psutil.cpu_count(logical=True) or 1)
+    remote_ssh = None
+    remote_thread = None
+    remote_rows = []
+    remote_errors = []
+    remote_ready = threading.Event()
+    if args.server_ssh:
+        ssh = shutil.which("ssh")
+        if not ssh:
+            client.terminate()
+            raise SystemExit("OpenSSH client 'ssh' was not found on the client node.")
+        remote_args = [args.server_python, "-u", args.server_agent_path,
+                       "--sample-seconds", str(args.sample_seconds)]
+        remote_command = (subprocess.list2cmdline(remote_args) if args.server_shell == "windows"
+                          else " ".join(shlex.quote(arg) for arg in remote_args))
+        remote_ssh = subprocess.Popen(
+            [ssh, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", args.server_ssh, remote_command],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, bufsize=1,
+        )
+        remote_thread = threading.Thread(
+            target=collect_remote_rows,
+            args=(remote_ssh, run_dir, remote_rows, remote_errors, remote_ready),
+            daemon=True,
+        )
+        remote_thread.start()
+        if not remote_ready.wait(timeout=20):
+            remote_ssh.terminate()
+            client.terminate()
+            raise SystemExit("Remote sampler did not start. Check SSH access, server agent path, and server Python.")
+        print("[SATURATION] Remote server sampler connected.")
 
     try:
         with resources_path.open("w", newline="", encoding="utf-8") as resources_file, \
@@ -312,7 +396,8 @@ def main():
                     warned_gpu = True
 
                 seen = set()
-                for role, processes in process_groups(client.pid, server_pid, server_env).items():
+                for role, processes in process_groups(
+                        client.pid, server_pid, server_env, include_server=not bool(args.server_ssh)).items():
                     for proc in processes.values():
                         try:
                             pid = proc.pid
@@ -359,6 +444,7 @@ def main():
                     gpu_writer.writerow({
                         "timestamp_local": timestamp,
                         "poi_count": poi_count,
+                        "host_role": "client",
                         **gpu,
                         "gpu_memory_pct": round(used * 100.0 / total, 3) if used is not None and total else "",
                     })
@@ -384,6 +470,27 @@ def main():
             except subprocess.TimeoutExpired:
                 client.kill()
                 client.wait()
+        if remote_ssh is not None:
+            try:
+                if remote_ssh.poll() is None and remote_ssh.stdin:
+                    remote_ssh.stdin.write("STOP\n")
+                    remote_ssh.stdin.flush()
+                    remote_ssh.stdin.close()
+                remote_ssh.wait(timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                remote_ssh.terminate()
+            if remote_thread is not None:
+                remote_thread.join(timeout=10)
+
+    if remote_rows:
+        with (run_dir / "resources.csv").open("a", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=resource_fields, extrasaction="ignore")
+            writer.writerows(row for kind, row in remote_rows if kind == "resource")
+        with (run_dir / "gpu.csv").open("a", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=gpu_fields, extrasaction="ignore")
+            writer.writerows(row for kind, row in remote_rows if kind == "gpu")
+    for error in remote_errors:
+        print("[SATURATION] Remote sampler: " + error)
 
     summary_path = write_summary(run_dir)
     print(f"[SATURATION] Summary: {summary_path}")

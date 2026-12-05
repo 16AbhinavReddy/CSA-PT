@@ -1,3 +1,0 @@
-poi_count,tracking_windows,mean_loop_ms,client_cpu_avg_host_pct,client_cpu_peak_host_pct,client_ram_avg_mb,client_ram_peak_mb,server_cpu_avg_host_pct,server_cpu_peak_host_pct,server_ram_avg_mb,server_ram_peak_mb,gpu_util_avg_pct,gpu_util_peak_pct,gpu_memory_avg_mb,gpu_memory_peak_mb,gpu_memory_peak_pct
-0,42,72.23,13.542,22.517,2997.0,4972.7,1.763,13.95,1331.5,1630.7,1.25,29.0,369.6,720.0,11.72
-1,21,122.526,5.111,18.917,1082.6,3142.2,1.858,16.017,1637.1,1641.6,8.327,48.0,719.6,720.0,11.72
