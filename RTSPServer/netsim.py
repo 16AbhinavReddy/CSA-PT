@@ -51,22 +51,23 @@ DEFAULT_PROFILE = {
     # loss / capacity
     "loss_pct": 0.0,         # % of RTP packets dropped
     "loss_burst": 1,         # packets dropped per loss event (bursty loss)
+    "loss_mode": "retransmit",  # RTSP over TCP never loses data: a lost packet arrives late (TCP
+                                # resend: +1 RTT, or >= 200 ms RTO for a burst) and holds the
+                                # packets behind it. "drop" removes packets, like RTP over UDP.
     "bandwidth_kbps": 0.0,   # link rate cap (0 = unlimited); excess becomes queueing delay
 }
 
 
 def impaired_streams(cfg):
     """[(name, index, port, profile_name, profile_dict)] for every impaired stream."""
-    from rtsp_server import stream_names
+    from rtsp_server import stream_layout
     ns = cfg.get("network_sim", {})
-    src, mirrors = stream_names(cfg)
-    names = [src] + mirrors
+    layout = stream_layout(cfg)
+    names = [name for name, _, _ in layout]
     out = []
     for name, prof_name in ns.get("streams", {}).items():
         if name not in names:
             raise ValueError(f"network_sim.streams: unknown stream {name!r}")
-        if name == src:
-            raise ValueError(f"network_sim.streams: the source {src!r} cannot be impaired; use a mirror")
         if prof_name not in ns.get("profiles", {}):
             raise ValueError(f"network_sim.streams.{name}: unknown profile {prof_name!r}")
         prof = dict(DEFAULT_PROFILE, **ns["profiles"][prof_name])
@@ -124,7 +125,12 @@ class Link:
     def schedule(self, size, is_rtp):
         """Return release time, or None to drop the packet."""
         p, now = self.p, self.loop.time()
-        if is_rtp and p["loss_pct"] > 0:
+        resend = 0.0
+        if is_rtp and p["loss_pct"] > 0 and p.get("loss_mode", "retransmit") == "retransmit":
+            if self.rng.random() * 100 < p["loss_pct"]:
+                rtt = 2 * self.current_latency(now)
+                resend = max(0.2, 2 * rtt) if p["loss_burst"] > 1 else rtt + 0.01
+        elif is_rtp and p["loss_pct"] > 0:
             if self.burst_left > 0:
                 self.burst_left -= 1
                 return None
@@ -135,7 +141,7 @@ class Link:
         delay = self.current_latency(now)
         if p["jitter_ms"] > 0:
             delay += max(0.0, self.rng.gauss(0, p["jitter_ms"] / 1000))
-        release = max(self.last_release, now + delay)
+        release = max(self.last_release, now + delay + resend)   # in order: later packets wait
 
         if self.next_stall is not None:
             if now >= self.next_stall:

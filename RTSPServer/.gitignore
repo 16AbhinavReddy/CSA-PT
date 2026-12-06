@@ -3,3 +3,4 @@ videos/
 mediamtx.generated.yml
 *.log
 mediamtx.pid
+clientconfig.netsim.generated.json

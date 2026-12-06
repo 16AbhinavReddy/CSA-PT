@@ -10,7 +10,7 @@ from PyQt5.QtWidgets import (
     QLineEdit, QVBoxLayout, QHBoxLayout
 )
 from PyQt5.QtGui import QPainter, QImage
-from PyQt5.QtCore import QTimer
+from PyQt5.QtCore import QTimer, QRect
 
 from core.constants import *
 
@@ -147,8 +147,18 @@ def renderer(cfg):
             try:
                 cam = int(self.cam_input.text())
                 suspect = int(self.suspect_input.text())
-            except:
+            except ValueError:
+                print("[TRACK] Start Tracking needs a number in both 'Cam No' and 'Suspect ID'")
                 return
+
+            # The ROI window is opened by the producer process; let it come to the front
+            # (Windows only lets the foreground process hand over the foreground).
+            if sys.platform == "win32":
+                try:
+                    import ctypes
+                    ctypes.windll.user32.AllowSetForegroundWindow(-1)   # ASFW_ANY
+                except Exception:
+                    pass
 
             struct.pack_into("I", control.buf, TRACK_CAM, cam)
             struct.pack_into("I", control.buf, TRACK_SUSPECT, suspect)
@@ -261,10 +271,17 @@ def renderer(cfg):
             tw = w // cols
             th = h // rows
 
+            # The producer writes tiles of tile_w x tile_h (from the screen size); read them
+            # at that size and scale to the window's cells, so a window smaller than the
+            # screen (restored, snapped, display scaling) does not garble the picture.
+            same = (tw == tile_w and th == tile_h)
             for i, shm in enumerate(shms):
-                img = QImage(shm.buf, tw, th, tw * 3, QImage.Format_RGB888)
+                img = QImage(shm.buf, tile_w, tile_h, tile_w * 3, QImage.Format_RGB888)
                 r, c = divmod(i, cols)
-                p.drawImage(c * tw, r * th, img)
+                if same:
+                    p.drawImage(c * tw, r * th, img)
+                else:
+                    p.drawImage(QRect(c * tw, r * th, tw, th), img)
 
             p.end()
             self.frames += 1

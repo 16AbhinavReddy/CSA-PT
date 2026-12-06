@@ -1,7 +1,23 @@
 import struct
+import sys
 import cv2
 import threading
 from core.constants import *
+
+
+def _bring_to_front(title):
+    """Windows: raise the OpenCV window and give it keyboard focus (no-op elsewhere)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        u32 = ctypes.windll.user32
+        hwnd = u32.FindWindowW(None, title)
+        if hwnd:
+            u32.ShowWindow(hwnd, 5)            # SW_SHOW
+            u32.SetForegroundWindow(hwnd)      # allowed: the renderer granted it on click
+    except Exception:
+        pass
 
 
 class TrackingManager:
@@ -56,6 +72,8 @@ class TrackingManager:
     def _handle_roi_request(self, display_map, control, reader, active):
 
         if self.roi_running:
+            print("[TRACK] A 'Select ROI' window is already open: finish or cancel it first")
+            struct.pack_into("I", control.buf, TRACK_SIGNAL, TRACK_NONE)
             return
 
         cam = struct.unpack_from("I", control.buf, TRACK_CAM)[0]
@@ -64,7 +82,7 @@ class TrackingManager:
 
         # if not (window_start <= cam < window_start + active):
         if cam not in display_map:
-            print(f"[TRACK] Cam {cam} not visible. Ignored.")
+            print(f"[TRACK] Cam {cam} not visible (showing {list(display_map)}). Ignored.")
             struct.pack_into("I", control.buf, TRACK_SIGNAL, TRACK_NONE)
             return
 
@@ -108,8 +126,19 @@ class TrackingManager:
 
         frame_bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
 
+        # The window is created by this (background) process while the user is in the
+        # maximized renderer window, so Windows would open it *behind* that window.
+        # Keep it on top and give it keyboard focus.
+        name = f"Select ROI - Cam {cam}"
+        cv2.namedWindow(name, cv2.WINDOW_AUTOSIZE)
+        try:
+            cv2.setWindowProperty(name, cv2.WND_PROP_TOPMOST, 1)
+        except cv2.error:
+            pass
+        _bring_to_front(name)
+
         roi = cv2.selectROI(
-            f"Select ROI - Cam {cam}",
+            name,
             frame_bgr,
             fromCenter=False,
             showCrosshair=True

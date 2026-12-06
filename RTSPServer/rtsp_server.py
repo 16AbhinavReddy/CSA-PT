@@ -22,6 +22,11 @@ Architecture (mode "B1"):
                      a single stream regardless of N. Cheapest; client must follow redirects
                      (FFmpeg / PyAV / OpenCV / VLC do).
 
+Several videos ("video.sources" in streamconfig.json, e.g. streamconfig_feeds.json):
+    stream i plays sources[i]. Each distinct file is prepared once and played by the first
+    stream that lists it; later streams listing the same file mirror that stream. So 44 URLs
+    over 11 files cost 11 playing paths.
+
 Usage:
     python rtsp_server.py                 # prepare video if needed, start server, supervise
     python rtsp_server.py --prepare-only  # only build videos/prepared.mp4
@@ -31,6 +36,7 @@ Usage:
 """
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -75,21 +81,43 @@ def netsim_map(cfg):
     return {name: (port, prof) for name, _, port, prof, _ in impaired_streams(cfg)}
 
 
-def stream_names(cfg):
-    s = cfg["streams"]
+def source_file(path):
+    p = Path(path)
+    return (p if p.is_absolute() else ROOT / p).resolve()
+
+
+def stream_layout(cfg):
+    """[(name, origin, source_file)]: `origin` is the path that plays the file (name == origin)
+    or that this stream mirrors. source_file is set for origins only."""
+    s, v = cfg["streams"], cfg["video"]
+    sources = v.get("sources") or []
+    if sources:
+        start = s.get("sources_start_index", 0)
+        first, out = {}, []
+        for i, f in enumerate(sources):
+            name = f"{s['mirror_prefix']}{start + i}"
+            src = source_file(f)
+            origin = first.setdefault(src, name)
+            out.append((name, origin, src if origin == name else None))
+        return out
     mirrors = [
         f"{s['mirror_prefix']}{i}"
         for i in range(s["mirror_start_index"], s["mirror_start_index"] + s["num_mirrors"])
     ]
     if s["source_path"] in mirrors:
         raise ValueError(f"source_path {s['source_path']!r} collides with a mirror name")
-    return s["source_path"], mirrors
+    src = s["source_path"]
+    return [(src, src, source_file(v["source"]))] + [(m, src, None) for m in mirrors]
+
+
+def stream_names(cfg):
+    names = [name for name, _, _ in stream_layout(cfg)]
+    return names[0], names[1:]
 
 
 def stream_urls(cfg):
-    src, mirrors = stream_names(cfg)
     base = f"rtsp://{cfg['_host']}:{cfg['_port']}"
-    return [f"{base}/{name}" for name in [src] + mirrors]
+    return [f"{base}/{name}" for name, _, _ in stream_layout(cfg)]
 
 
 def local_host(cfg):
@@ -158,12 +186,26 @@ def ffprobe_video(path):
 # ----------------------------------------------------------------------------
 # Video preparation (one-time encode, cached)
 # ----------------------------------------------------------------------------
-def ensure_video(cfg):
+def ensure_videos(cfg):
+    """Prepare every source file once (cached). Returns {source_file: file to play}."""
     v = cfg["video"]
-    src = (ROOT / v["source"]).resolve()
+    out = {}
+    multi = bool(v.get("sources"))
+    for _, _, src in stream_layout(cfg):
+        if src is None or src in out:
+            continue
+        if multi:
+            tag = hashlib.sha1(str(src).lower().encode()).hexdigest()[:6]
+            dst = (ROOT / v.get("prepared_dir", "videos/prepared") / f"{src.stem}_{tag}.mp4").resolve()
+        else:
+            dst = (ROOT / v["prepared"]).resolve()
+        out[src] = ensure_video(v, src, dst, allow_generate=not multi)
+    return out
 
+
+def ensure_video(v, src, dst, allow_generate=False):
     if not src.exists():
-        if not v.get("generate_test_video_if_missing"):
+        if not (allow_generate and v.get("generate_test_video_if_missing")):
             sys.exit(f"[error] video not found: {src}")
         src.parent.mkdir(parents=True, exist_ok=True)
         print(f"[video] {src.name} missing -> generating 60 s 1280x720@30 test pattern")
@@ -180,10 +222,10 @@ def ensure_video(cfg):
         print("[video] prepare=false: streaming source as-is (target_fps not applied)")
         return src
 
-    dst = (ROOT / v["prepared"]).resolve()
     stamp = dst.with_suffix(dst.suffix + ".json")
+    preset = v.get("preset", "medium")
     params = {
-        "source": str(src), "source_mtime": src.stat().st_mtime,
+        "source": str(src), "source_mtime": src.stat().st_mtime, "preset": preset,
         "target_fps": v["target_fps"], "upsample_mode": v["upsample_mode"], "gop_seconds": v["gop_seconds"],
         "width": v["width"], "height": v["height"], "keep_audio": v["keep_audio"],
     }
@@ -215,7 +257,7 @@ def ensure_video(cfg):
         cmd += ["-vf", ",".join(filters)]
     cmd += [
         "-map", "0:v:0",
-        "-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-pix_fmt", "yuv420p",
+        "-c:v", "libx264", "-preset", preset, "-profile:v", "high", "-pix_fmt", "yuv420p",
         "-bf", "0",                                   # no B-frames: decode order == display order
         "-g", str(gop), "-keyint_min", str(gop), "-sc_threshold", "0",  # fixed GOP: fast join
         "-x264-params", "repeat-headers=1",           # SPS/PPS before every IDR
@@ -228,7 +270,7 @@ def ensure_video(cfg):
 
     how = "" if not filters or abs(out_fps - src_fps) <= 0.01 else \
         f", {src_fps:g} -> {out_fps:g} fps ({v['upsample_mode'] if out_fps > src_fps else 'drop'})"
-    print(f"[video] preparing {dst.name}: H.264 @ {out_fps:g} fps, no B-frames, keyframe every {gop} frames{how}")
+    print(f"[video] preparing {dst.name} from {src.name}: H.264 @ {out_fps:g} fps, no B-frames, keyframe every {gop} frames{how}")
     dst.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(cmd, check=True)
     stamp.write_text(json.dumps(params, indent=2))
@@ -238,12 +280,9 @@ def ensure_video(cfg):
 # ----------------------------------------------------------------------------
 # MediaMTX config (generated from streamconfig.json; everything unused disabled)
 # ----------------------------------------------------------------------------
-def write_mediamtx_config(cfg, video):
+def write_mediamtx_config(cfg, videos):
     srv, s = cfg["server"], cfg["streams"]
-    src_name, mirrors = stream_names(cfg)
     bind = srv["bind_address"] if srv["bind_address"] not in ("0.0.0.0", "::") else ""
-    internal_src = f"rtsp://{local_host(cfg)}:{cfg['_port']}/{src_name}"
-    public_src = f"rtsp://{cfg['_host']}:{cfg['_port']}/{src_name}"
 
     lines = [
         "# AUTO-GENERATED by rtsp_server.py from streamconfig.json - do not edit",
@@ -259,24 +298,41 @@ def write_mediamtx_config(cfg, video):
         'rtspEncryption: "no"',
         f"rtspAddress: {bind}:{cfg['_port']}",
         "paths:",
-        # The source path plays the file on loop by itself. A publisher may still connect
-        # to it (e.g. a live camera); the file resumes automatically when the publisher leaves.
-        f"  {src_name}:",
-        "    source: publisher",
-        "    alwaysAvailable: true",
-        f"    alwaysAvailableFile: {json.dumps(video.as_posix())}",
     ]
     impaired = netsim_map(cfg)
-    for name in mirrors:
+    layout = stream_layout(cfg)
+    # With the network simulator on, every file plays on an internal path (src_<name>) and every
+    # public camN is a redirect: through the simulator if impaired, else straight to the file.
+    # So any stream (also one that plays a file) can be impaired, with unchanged client URLs.
+    internal = {}
+    if impaired:
+        names = {name for name, _, _ in layout}
+        for name, origin, _ in layout:
+            if name == origin:
+                internal[name] = f"src_{name}"
+                if internal[name] in names:
+                    sys.exit(f"[error] internal path {internal[name]!r} collides with a stream name")
+    for name, origin, src in layout:
+        if name == origin:
+            # Plays the file on loop by itself. A publisher may still connect (e.g. a live
+            # camera); the file resumes automatically when the publisher leaves.
+            lines += [f"  {internal.get(name, name)}:",
+                      "    source: publisher",
+                      "    alwaysAvailable: true",
+                      f"    alwaysAvailableFile: {json.dumps(videos[src].as_posix())}"]
+            if name not in internal:
+                continue
+        target = internal.get(origin, origin)
         lines.append(f"  {name}:")
         if name in impaired:   # through the network simulator (always via redirect)
             lines += ["    source: redirect",
-                      f"    sourceRedirect: rtsp://{cfg['_host']}:{impaired[name][0]}/{src_name}"]
-        elif s["mirror_mode"] == "redirect":
-            lines += ["    source: redirect", f"    sourceRedirect: {public_src}"]
+                      f"    sourceRedirect: rtsp://{cfg['_host']}:{impaired[name][0]}/{target}"]
+        elif internal or s["mirror_mode"] == "redirect":
+            lines += ["    source: redirect",
+                      f"    sourceRedirect: rtsp://{cfg['_host']}:{cfg['_port']}/{target}"]
         elif s["mirror_mode"] == "relay":
             lines += [
-                f"    source: {internal_src}",
+                f"    source: rtsp://{local_host(cfg)}:{cfg['_port']}/{target}",
                 "    rtspTransport: tcp",
                 "    sourceOnDemand: true",
                 "    sourceOnDemandStartTimeout: 10s",
@@ -374,9 +430,9 @@ def netsim_cmd(cfg):
 
 
 def run(cfg):
-    video = ensure_video(cfg)
+    videos = ensure_videos(cfg)
     mtx = mediamtx_path(cfg)
-    yml = write_mediamtx_config(cfg, video)
+    yml = write_mediamtx_config(cfg, videos)
     job = KillOnExitJob()
     env = dict(os.environ, GOMAXPROCS=str(cfg["server"]["go_max_procs"]))
 
@@ -412,7 +468,7 @@ def run(cfg):
                     stop(server, "mediamtx")
                     sys.exit(f"[error] MediaMTX did not open port {cfg['_port']} (port in use or bad config?)")
                 print(f"[mediamtx] pid {server.pid}, GOMAXPROCS={env['GOMAXPROCS']}, "
-                      f"playing {video.name} on loop -> /{cfg['streams']['source_path']}")
+                      f"playing {len(videos)} video(s) on loop")
                 print_urls(cfg)
             elif backoff > 1.0 and time.monotonic() - started > 30:
                 backoff = 1.0
@@ -445,9 +501,9 @@ def run_detached(cfg):
         if pids.get("mediamtx") and pid_alive(pids["mediamtx"], "mediamtx"):
             sys.exit(f"[error] already running (pid {pids['mediamtx']}); use --stop first")
         PID_FILE.unlink()
-    video = ensure_video(cfg)
+    videos = ensure_videos(cfg)
     mtx = mediamtx_path(cfg)
-    yml = write_mediamtx_config(cfg, video)
+    yml = write_mediamtx_config(cfg, videos)
     env = dict(os.environ, GOMAXPROCS=str(cfg["server"]["go_max_procs"]))
     log = open(ROOT / "mediamtx.log", "ab")
     flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP) if IS_WINDOWS else 0
@@ -494,13 +550,16 @@ def stop_detached():
 
 def print_urls(cfg):
     urls = stream_urls(cfg)
+    layout = stream_layout(cfg)
+    n_src = sum(1 for name, origin, _ in layout if name == origin)
     mode = cfg["streams"]["mirror_mode"]
     impaired = netsim_map(cfg)
-    print(f"\n{len(urls)} streams (1 source + {len(urls) - 1} mirrors, mode={mode}"
+    print(f"\n{len(urls)} streams ({n_src} playing + {len(urls) - n_src} mirrors, mode={mode}"
           f"{f', {len(impaired)} with simulated network' if impaired else ''}):")
-    for u in urls:
-        name = u.rsplit("/", 1)[1]
-        note = f"   <- netsim profile '{impaired[name][1]}' (port {impaired[name][0]})" if name in impaired else ""
+    for u, (name, origin, src) in zip(urls, layout):
+        note = f"   <- {src.name}" if src else f"   -> mirrors /{origin}"
+        if name in impaired:
+            note += f"   netsim '{impaired[name][1]}' (port {impaired[name][0]})"
         print(f"  {u}{note}")
     print('\nclientconfig.json snippet:\n"rtsp_urls": ' + json.dumps(urls, indent=4) + "\n")
 
@@ -527,7 +586,8 @@ def main():
     elif args.print_urls:
         print_urls(cfg)
     elif args.prepare_only:
-        print(f"[video] ready: {ensure_video(cfg)}")
+        for src, dst in ensure_videos(cfg).items():
+            print(f"[video] ready: {dst}  <- {src}")
     else:
         run(cfg)
 

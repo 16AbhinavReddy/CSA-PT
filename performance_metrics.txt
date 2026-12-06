@@ -292,3 +292,159 @@ Frames: 300
 Avg Turnaround Time (Full Pipeline): 0.068862s
 Visible FPS: 437.35
 ===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.181249s
+Visible FPS: 5.93
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.092129s
+Visible FPS: 12.55
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.068461s
+Visible FPS: 14.89
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.172964s
+Visible FPS: 6.56
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.125864s
+Visible FPS: 10.16
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.341631s
+Visible FPS: 13.18
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.341177s
+Visible FPS: 16.12
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.128089s
+Visible FPS: 11.28
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.096488s
+Visible FPS: 11.69
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.130931s
+Visible FPS: 19.77
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.092800s
+Visible FPS: 11.17
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.119092s
+Visible FPS: 8.31
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.090703s
+Visible FPS: 21.05
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.118815s
+Visible FPS: 29.70
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.122804s
+Visible FPS: 38.07
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.100928s
+Visible FPS: 10.57
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.083177s
+Visible FPS: 23.30
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.105475s
+Visible FPS: 32.99
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.107577s
+Visible FPS: 9.77
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.102214s
+Visible FPS: 19.92
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.110405s
+Visible FPS: 29.02
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.117273s
+Visible FPS: 8.68
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.107540s
+Visible FPS: 9.58
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.115047s
+Visible FPS: 18.95
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.099575s
+Visible FPS: 28.95
+===================
+
+===== METRICS =====
+Frames: 300
+Avg Turnaround Time (Full Pipeline): 0.089750s
+Visible FPS: 40.06
+===================

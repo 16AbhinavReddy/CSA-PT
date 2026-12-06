@@ -732,6 +732,7 @@ from producer.http_transport import HTTPSuspectTransport
 from producer.websocket_transport import WebSocketSuspectTransport
 from producer.saturation_metrics import SaturationMetricsWriter
 from .camerarecommender import CameraRecommender
+from sync import overlay as ts_overlay
 from concurrent.futures import ThreadPoolExecutor
 
 
@@ -831,6 +832,13 @@ def producer(cfg):
     else:
         reader = OpenCVReader(cfg,w,h)
     # reader = RTSPReader(cfg, w, h) if mode == "rtsp" else PyAVReader(cfg, w, h)
+    is_rtsp = mode == "rtsp"
+    if is_rtsp:
+        # Live streams always show the latest frame; FRAME_DROP_N does not apply, so the
+        # visible-FPS multiplier below must not inflate the reported rate.
+        frames_dropped = 0
+    SHOW_TS = bool(cfg.get("ShowTimestamps", False))
+    TS_VIDEO_FPS = cfg.get("ORIGINAL_VIDEOFPS", 30)
     protocol = cfg.get("protocol", "zeromq").lower()
     router = SuspectPortRouter(cfg["server_addresses"][protocol])
 
@@ -838,7 +846,7 @@ def producer(cfg):
     addresses = cfg["server_addresses"][protocol]
 
     if protocol == "zeromq":
-        transport =  ZMQSuspectTransport(addresses)
+        transport =  ZMQSuspectTransport(addresses, timeout_ms=cfg.get("backend_timeout_ms", 10000))
 
     elif protocol == "http":
         transport =  HTTPSuspectTransport(addresses)
@@ -1176,7 +1184,6 @@ def producer(cfg):
                     "camera_ids": cams
                 }
 
-                print(cams)
                 backend_required.update(cams)
 
             current_recommender_signature = tuple(
@@ -1235,6 +1242,10 @@ def producer(cfg):
             # STEP 1: READ ORIGINAL FRAMES (backend only)
             # -------------------------------------------------
             original_frames = {}
+            if is_rtsp:
+                # wait until the cameras have new frames (no busy loop) and fix this pass's
+                # cut-off time, so every tile shows the same moment
+                reader.begin_cycle()
             def read_backend(cam_id):
                 if cam_id in display_map:
                     # local = display_map.index(cam_id)
@@ -1427,6 +1438,8 @@ def producer(cfg):
                     PUTTEXT(frame, f"Cam {cam_id}",
                         (10, 30), FONT, 0.7,
                         (255, 255, 255), 2, LINE)
+                    if SHOW_TS:
+                        ts_overlay.draw(frame, ts_overlay.tile_text(reader, i, cfg, TS_VIDEO_FPS))
 
                     bufs[i][:] = frame.reshape(-1)
 
@@ -1439,6 +1452,8 @@ def producer(cfg):
                         PUTTEXT(frame, f"Cam {cam_id}",
                         (10, 30), FONT, 0.7,
                         (255, 255, 255), 2, LINE)
+                        if SHOW_TS:
+                            ts_overlay.draw(frame, ts_overlay.tile_text(reader, i, cfg, TS_VIDEO_FPS))
 
                         bufs[i][:] = frame.reshape(-1)
                         skips_count+=1

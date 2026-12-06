@@ -1,0 +1,7 @@
+[PRODUCER] Frame reading single-threaded
+[RTSP] reader ready: policy=latest, decode=background x1, 44 cameras
+Swapping Interval:  20
+[WINDOW] Auto → 9 → 17
+[PRODUCER] Sending CLEAR ALL to backend servers...
+[RTSP] closing streams...
+[PRODUCER] Shutdown complete.

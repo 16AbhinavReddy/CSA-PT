@@ -71,6 +71,22 @@ into `bin/` automatically).
 | `streams.source_path` | name of the real stream (`cam0`) |
 | `streams.mirror_prefix` / `mirror_start_index` / `num_mirrors` | mirrors `cam1` … `cam15` |
 | `streams.mirror_mode` | `redirect` (default) or `relay`, see below |
+| `video.sources` | optional list of videos: stream *i* plays `sources[i]` (see below); replaces `source` / `source_path` / `num_mirrors` |
+| `video.preset` | x264 preset for the one-time prepare (default `medium`; `veryfast` prepares ~2× faster) |
+
+### Several videos: `video.sources` (`streamconfig_feeds.json`)
+
+`streamconfig_feeds.json` serves the client's own feeds (`video_files` of `clientconfig.json`, in the
+same order), so `rtsp_urls[i]` shows the same camera as `video_files[i]`:
+
+```powershell
+python rtsp_server.py --config streamconfig_feeds.json --prepare-only   # once (~8 min for 11 x 15 min)
+python rtsp_server.py --config streamconfig_feeds.json --detach
+python rtsp_server.py --stop
+```
+
+Each distinct file is prepared once (to `videos/prepared/`) and played by the first stream that lists
+it. A later stream with the same file mirrors that stream, so 44 URLs over 11 files cost 11 playing paths.
 
 ### Mirror modes
 
@@ -88,12 +104,18 @@ resumes automatically when it disconnects (this is MediaMTX's `alwaysAvailable` 
 
 ## Network simulation (testing temporal consistency)
 
-Selected mirrors can be sent through a simulated network to test how your pipeline copes with
+Selected streams can be sent through a simulated network to test how your pipeline copes with
 cameras that arrive late, jitter, lose packets or freeze. Streams that aren't listed stay direct.
 
 ```
-client -> rtsp://host:8554/cam7 --302--> netsim :8607 (delay / jitter / loss / stalls / bw cap) -> MediaMTX /cam0
+client -> rtsp://host:8554/cam7 --302--> netsim :8607 (delay / jitter / loss / stalls / bw cap) -> MediaMTX /src_cam0
 ```
+
+With the simulator on, each video plays on an internal path (`src_<name>`) and every public `camN`
+is a redirect, so any stream can be impaired, also one that plays a file, and client URLs stay
+the same. From the project root, `./run_rtsp_client_netsim.sh` starts the feeds with the
+simulator and the client with a capture-time/age overlay on every tile; `./run_rtsp_client.sh`
+is the same without the simulator.
 
 Enable it in `streamconfig.json` (or start with `--netsim`) and map streams to profiles:
 
@@ -127,7 +149,8 @@ own random sequence.
 | `wander_ms`, `wander_period_s` | slow drift of the delay around `latency_ms` (random walk: std-dev, and how slowly it moves) |
 | `spikes_per_min`, `spike_ms`, `spike_len_s` | random latency surges that ramp up and back down (peak and length vary 0.5x-1.5x) |
 | `stall_every_s`, `stall_ms` | link freezes at random times (mean interval and mean length, varied 0.5x-1.5x); queued frames then burst out |
-| `loss_pct`, `loss_burst` | % of RTP packets dropped, and how many drop together (decoder artifacts / missing frames) |
+| `loss_pct`, `loss_burst` | % of RTP packets lost, and how many are lost together |
+| `loss_mode` | `retransmit` (default): like TCP, a lost packet arrives late (+1 RTT, or >= 200 ms for a burst) and holds the packets behind it, so it shows as delay. `drop`: packets are removed, like RTP over UDP (decoder damage / frozen tiles) |
 | `bandwidth_kbps` | link cap; video above it turns into growing queue delay (and slow catch-up after a freeze) |
 
 * URLs don't change: an impaired `camK` redirects to its proxy port (the client must follow
@@ -173,6 +196,18 @@ Cross-stream skew (frames seen by all 13 streams: 1825): mean 838.1 ms, p95 1363
 * **missing**: frames never received intact. **corrupt**: frames received damaged by packet loss.
 * **freeze**: longest gap between two frames. **skew**: the spread in arrival time of one frame
   across all cameras, which is what a multi-camera sync or fusion step has to absorb.
+
+### Client reader test: `test/test_rtsp_client.py`
+
+Drives the client's `readers/rtsp_reader.py` exactly like `producer.py` does (headless) and
+reports passes/s, new frames per tile, frame age at display, spread between tiles in one pass,
+decoder work, swap timing, CPU, threads, and open connections before and after close.
+
+```powershell
+python test/test_rtsp_client.py                     # 3x3, swap every 10 s
+python test/test_rtsp_client.py --work-ms 120       # imitate a 120 ms backend wait per pass
+python test/test_rtsp_client.py --bg 0              # lazy decoding instead of the background decoder
+```
 
 ## Commands
 
