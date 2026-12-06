@@ -1,0 +1,72 @@
+{
+    "video": {
+        "source": "videos/sample.mp4",
+        "prepared": "videos/prepared.mp4",
+        "prepare": true,
+        "target_fps": 60,
+        "upsample_mode": "duplicate",
+        "gop_seconds": 1,
+        "width": 0,
+        "height": 0,
+        "keep_audio": false,
+        "generate_test_video_if_missing": true
+    },
+    "server": {
+        "public_url": "rtsp://127.0.0.1:8554",
+        "bind_address": "0.0.0.0",
+        "rtsp_transports": ["tcp", "udp"],
+        "go_max_procs": 1,
+        "log_level": "warn",
+        "write_queue_size": 512,
+        "mediamtx_version": "v1.22.1"
+    },
+    "streams": {
+        "source_path": "cam0",
+        "mirror_prefix": "cam",
+        "mirror_start_index": 1,
+        "num_mirrors": 15,
+        "mirror_mode": "redirect",
+        "mirror_close_after": "10s"
+    },
+    "network_sim": {
+        "enabled": false,
+        "base_port": 8600,
+        "seed": 42,
+        "profiles": {
+            "lan":           {"latency_ms": 8,   "jitter_ms": 3,  "wander_ms": 4,  "wander_period_s": 10},
+            "wifi":          {"latency_ms": 45,  "jitter_ms": 15, "wander_ms": 20, "wander_period_s": 8,
+                              "spikes_per_min": 2, "spike_ms": 150, "spike_len_s": 1.0, "loss_pct": 0.2},
+            "wifi_busy":     {"latency_ms": 90,  "jitter_ms": 35, "wander_ms": 45, "wander_period_s": 5,
+                              "spikes_per_min": 5, "spike_ms": 300, "spike_len_s": 1.5,
+                              "loss_pct": 0.5, "loss_burst": 3},
+            "4g":            {"latency_ms": 130, "jitter_ms": 40, "wander_ms": 60, "wander_period_s": 12,
+                              "spikes_per_min": 3, "spike_ms": 450, "spike_len_s": 2.0,
+                              "loss_pct": 0.5, "loss_burst": 3},
+            "cellular_weak": {"latency_ms": 280, "jitter_ms": 80, "wander_ms": 110, "wander_period_s": 6,
+                              "spikes_per_min": 6, "spike_ms": 700, "spike_len_s": 2.5,
+                              "stall_every_s": 25, "stall_ms": 800, "loss_pct": 1.0, "loss_burst": 5},
+            "congested":     {"latency_ms": 220, "jitter_ms": 60, "wander_ms": 90, "wander_period_s": 15,
+                              "stall_every_s": 12, "stall_ms": 1200, "bandwidth_kbps": 3300,
+                              "loss_pct": 1.0, "loss_burst": 8},
+            "flaky":         {"latency_ms": 70,  "jitter_ms": 25, "wander_ms": 30, "wander_period_s": 4,
+                              "spikes_per_min": 8, "spike_ms": 350, "spike_len_s": 1.0,
+                              "stall_every_s": 8, "stall_ms": 900},
+            "far_site":      {"latency_ms": 380, "jitter_ms": 12, "wander_ms": 35, "wander_period_s": 30},
+            "satellite":     {"latency_ms": 650, "jitter_ms": 30, "wander_ms": 50, "wander_period_s": 20,
+                              "spikes_per_min": 1, "spike_ms": 500, "spike_len_s": 3.0, "loss_pct": 0.3}
+        },
+        "streams": {
+            "cam2":  "lan",
+            "cam3":  "wifi",
+            "cam4":  "wifi_busy",
+            "cam5":  "4g",
+            "cam7":  "cellular_weak",
+            "cam8":  "congested",
+            "cam10": "flaky",
+            "cam11": "far_site",
+            "cam13": "satellite",
+            "cam14": "4g",
+            "cam15": "wifi_busy"
+        }
+    }
+}

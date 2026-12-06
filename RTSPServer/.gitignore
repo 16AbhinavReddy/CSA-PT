@@ -1,0 +1,5 @@
+bin/
+videos/
+mediamtx.generated.yml
+*.log
+mediamtx.pid
