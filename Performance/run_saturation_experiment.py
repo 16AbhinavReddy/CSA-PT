@@ -1,4 +1,7 @@
-"""Run the client while recording POI, process, and NVIDIA GPU metrics.
+"""Run the client while recording POI, process, NVIDIA GPU, and latency metrics.
+
+Latency metrics: scheduling, active stream processing, and camera recommender
+search (see producer/saturation_metrics.py for exact definitions).
 
 Start server.py separately, then run this script from the client virtualenv.
 The script launches main.py; manually select and remove POIs in its UI.
@@ -7,6 +10,7 @@ The script launches main.py; manually select and remove POIs in its UI.
 import argparse
 import csv
 import json
+import math
 import os
 import shutil
 import shlex
@@ -25,6 +29,8 @@ import psutil
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TRACKING_CSV = "tracking.csv"
+LATENCY_SAMPLES_CSV = "latency_samples.csv"
+LATENCY_METRICS = ("scheduling", "active_stream", "recommender_search")
 RESOURCE_FIELDS = [
     "timestamp_local", "poi_count", "role", "pid", "parent_pid", "process_name", "executable",
     "cpu_pct_one_core", "cpu_pct_host", "rss_mb", "gpu_memory_mb",
@@ -171,6 +177,25 @@ def query_nvidia_smi(nvidia_smi):
     return gpu_rows, process_memory, errors
 
 
+def percentile(values, pct):
+    """Nearest-rank percentile (same convention as the per-window p95)."""
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(pct / 100.0 * len(ordered)) - 1)]
+
+
+def read_latency_samples(path):
+    by_count = defaultdict(lambda: defaultdict(list))
+    if not path.exists():
+        return by_count
+    with path.open("r", newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            try:
+                by_count[int(row["poi_count"])][row["metric"]].append(float(row["value_ms"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+    return by_count
+
+
 def write_summary(run_dir):
     tracking_path = run_dir / TRACKING_CSV
     resources_path = run_dir / "resources.csv"
@@ -226,7 +251,10 @@ def write_summary(run_dir):
                     continue
                 gpu_by_count[count][row.get("host_role") or "client"].append(row)
 
-    poi_counts = sorted(set(tracking_by_count) | set(resource_by_count) | set(gpu_by_count))
+    latency_by_count = read_latency_samples(run_dir / LATENCY_SAMPLES_CSV)
+
+    poi_counts = sorted(set(tracking_by_count) | set(resource_by_count) | set(gpu_by_count)
+                        | set(latency_by_count))
     fields = [
         "poi_count", "tracking_windows", "mean_loop_ms",
         "client_cpu_avg_host_pct", "client_cpu_peak_host_pct",
@@ -237,6 +265,8 @@ def write_summary(run_dir):
         "gpu_memory_peak_pct", "server_gpu_util_avg_pct", "server_gpu_util_peak_pct",
         "server_gpu_memory_avg_mb", "server_gpu_memory_peak_mb", "server_gpu_memory_peak_pct",
     ]
+    for metric in LATENCY_METRICS:
+        fields += [f"{metric}_samples", f"{metric}_mean_ms", f"{metric}_p50_ms", f"{metric}_p95_ms"]
     summary_path = run_dir / "summary_by_poi.csv"
     with summary_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
@@ -281,6 +311,12 @@ def write_summary(run_dir):
             row["server_gpu_memory_avg_mb"] = round(statistics.fmean(server_used), 1) if server_used else ""
             row["server_gpu_memory_peak_mb"] = round(max(server_used), 1) if server_used else ""
             row["server_gpu_memory_peak_pct"] = round(max(server_pct), 2) if server_pct else ""
+            for metric in LATENCY_METRICS:
+                values = latency_by_count[count][metric]
+                row[f"{metric}_samples"] = len(values)
+                row[f"{metric}_mean_ms"] = round(statistics.fmean(values), 4) if values else ""
+                row[f"{metric}_p50_ms"] = round(percentile(values, 50), 4) if values else ""
+                row[f"{metric}_p95_ms"] = round(percentile(values, 95), 4) if values else ""
             writer.writerow(row)
     return summary_path
 
@@ -508,6 +544,7 @@ def main():
     print(f"[SATURATION] Tracking: {run_dir / TRACKING_CSV}")
     print(f"[SATURATION] Per-process resources: {resources_path}")
     print(f"[SATURATION] GPU metrics: {gpu_path}")
+    print(f"[SATURATION] Latency samples: {run_dir / LATENCY_SAMPLES_CSV}")
 
 
 if __name__ == "__main__":

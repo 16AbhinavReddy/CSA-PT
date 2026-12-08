@@ -1149,6 +1149,10 @@ def producer(cfg):
             # -------------------------------------------------
             # BUILD REQUESTS
             # -------------------------------------------------
+            # Scheduling latency: request planning for this cycle (per-POI
+            # mode/camera selection incl. recommender, missing-camera check).
+            scheduling_started = time.perf_counter()
+            recommender_ms = []
             backend_required = set()
             suspect_requests = {}
 
@@ -1169,12 +1173,14 @@ def producer(cfg):
                     cams = [cam_id]
                     mode_str = "TRACKING"
                 else:
+                    recommender_started = time.perf_counter()
                     cams = cam_recommender.get_nearest_cameras(
                         user_id,
                         cam_id,
                         # range(window_start, window_start + active)
                         display_map
                     )
+                    recommender_ms.append((time.perf_counter() - recommender_started) * 1000.0)
                     mode_str = "REID"
 
                 suspect_requests[user_id] = {
@@ -1235,6 +1241,7 @@ def producer(cfg):
             # 🔹 Update trackers
             last_recommender_signature = current_recommender_signature
             swap_happened = False
+            scheduling_ms = (time.perf_counter() - scheduling_started) * 1000.0
 
 
 
@@ -1246,6 +1253,8 @@ def producer(cfg):
                 # wait until the cameras have new frames (no busy loop) and fix this pass's
                 # cut-off time, so every tile shows the same moment
                 reader.begin_cycle()
+            # Active stream processing starts after the RTSP frame wait.
+            stream_started = time.perf_counter()
             def read_backend(cam_id):
                 if cam_id in display_map:
                     # local = display_map.index(cam_id)
@@ -1462,9 +1471,12 @@ def producer(cfg):
                     else:
                         skips_count +=1
 
+            t4 = time.perf_counter()
+            # reads + dispatch (stream_started..t2) and display output (t3..t4);
+            # the backend response wait (t2..t3) is excluded.
+            active_stream_ms = ((t2 - stream_started) + (t4 - t3)) * 1000.0
 
 
-            
             # -------------------------------------------------
             # FPS
             # -------------------------------------------------
@@ -1558,6 +1570,9 @@ def producer(cfg):
                     poi_count=poi_count,
                     active_cameras=len(display_map),
                     backend_cameras=len(backend_required),
+                    scheduling_ms=scheduling_ms,
+                    active_stream_ms=active_stream_ms,
+                    recommender_ms=recommender_ms,
                 )
 
             struct.pack_into("I", control.buf, FRAME_IDX, frame_id & 1)
