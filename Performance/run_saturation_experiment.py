@@ -302,8 +302,19 @@ def main():
     if args.server_ssh and not args.server_agent_path:
         parser.error("--server-agent-path is required with --server-ssh")
 
-    client_env = (REPO_ROOT / "venv-client").resolve()
-    server_env = (REPO_ROOT / "venv-server").resolve()
+    # Accept either an in-repo env (REPO_ROOT/venv-client) or a conda env named
+    # venv-client stored elsewhere (e.g. under a custom envs_dirs such as C:\conda_envs).
+    active_env = Path(sys.prefix).resolve()
+    if (REPO_ROOT / "venv-client").exists():
+        client_env = (REPO_ROOT / "venv-client").resolve()
+    elif active_env.name.lower() == "venv-client":
+        client_env = active_env
+    else:
+        client_env = (REPO_ROOT / "venv-client").resolve()
+    if (REPO_ROOT / "venv-server").exists():
+        server_env = (REPO_ROOT / "venv-server").resolve()
+    else:
+        server_env = (client_env.parent / "venv-server").resolve()
     executable = Path(sys.executable).resolve()
     if not str(executable).lower().startswith(str(client_env).lower() + os.sep):
         raise SystemExit(

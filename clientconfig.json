@@ -1,6 +1,6 @@
 {
-        "grid_rows": 4,
-        "grid_cols": 4,
+        "grid_rows": 3,
+        "grid_cols": 3,
         "worker_threads": 1,
         "ffmpeg_threads": 10,
         "ffmpeg_thread_type": "AUTO",
@@ -23,12 +23,12 @@
         "MetricsCameraId": 8,
         "MetricsDurationSeconds": 60,
         "MetricsSuspectId": 9999,
-        "ReaderMode": "rtsp",
+        "ReaderMode": "pyav",
         "ShowTimestamps": false,
         "TimestampFormat": "%H:%M:%S.%f",
         "rtsp": {
             "sync_policy": "playout",
-            "background_decoders": 1,
+            "background_decoders": 2,
             "decoder_threads": 1,
             "gather_ms": 40,
             "max_wait_ms": 1000,
@@ -81,7 +81,27 @@
             "rtsp://127.0.0.1:8554/cam40",
             "rtsp://127.0.0.1:8554/cam41",
             "rtsp://127.0.0.1:8554/cam42",
-            "rtsp://127.0.0.1:8554/cam43"
+            "rtsp://127.0.0.1:8554/cam43",
+            "rtsp://127.0.0.1:8554/cam44",
+            "rtsp://127.0.0.1:8554/cam45",
+            "rtsp://127.0.0.1:8554/cam46",
+            "rtsp://127.0.0.1:8554/cam47",
+            "rtsp://127.0.0.1:8554/cam48",
+            "rtsp://127.0.0.1:8554/cam49",
+            "rtsp://127.0.0.1:8554/cam50",
+            "rtsp://127.0.0.1:8554/cam51",
+            "rtsp://127.0.0.1:8554/cam52",
+            "rtsp://127.0.0.1:8554/cam53",
+            "rtsp://127.0.0.1:8554/cam54",
+            "rtsp://127.0.0.1:8554/cam55",
+            "rtsp://127.0.0.1:8554/cam56",
+            "rtsp://127.0.0.1:8554/cam57",
+            "rtsp://127.0.0.1:8554/cam58",
+            "rtsp://127.0.0.1:8554/cam59",
+            "rtsp://127.0.0.1:8554/cam60",
+            "rtsp://127.0.0.1:8554/cam61",
+            "rtsp://127.0.0.1:8554/cam62",
+            "rtsp://127.0.0.1:8554/cam63"
         ],
         "rtsp_urls_remote": [
             "rtsp://716f898c7b71.entrypoint.cloud.wowza.com:1935/app-8F9K44lJ/304679fe_stream2"
@@ -130,12 +150,32 @@
             "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/6auto_converted.mp4",
             "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/7auto_converted.mp4",
             "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/6auto_converted.mp4",
-            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/7auto_converted.mp4"
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/7auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/0auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/1auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/2auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/3auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/4auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/5auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/6auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/7auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/9auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/8auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/10auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/5auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/6auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/7auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/0auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/1auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/2auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/3auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/4auto_converted.mp4",
+            "D:/BTP_PERSONREID/TransferNow-20250815ofiFE5eD/5auto_converted.mp4"
         ],
         "server_addresses": {
             "zeromq": [
-            "tcp://127.0.0.1:5555",
-            "tcp://127.0.0.1:5557"
+            "tcp://10.250.4.107:5555",
+            "tcp://10.250.4.107:5557"
             ],
             "http": [
             "http://localhost:5556/process"
