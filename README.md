@@ -122,8 +122,10 @@ This work builds upon several excellent open-source person re-identification and
 
 ## Contact
 
-1. **Vipin Gautam**
-2. **Nidamanuri Sai Adarsh** 
-3. **Abhinav Reddy Gutha**
+1. **Vipin Gautam** (vipin24231104@iitgoa.ac.in)
+2. **Nidamanuri Sai Adarsh** (adarshkln5@gmail.com)
+3. **Abhinav Reddy Gutha** (26M0801@iitb.ac.in)
+4. **Sharad Sinha** (sharad@iitgoa.ac.in)
+5. **Shitala Prasad** (shitala@iitgoa.ac.in)
 
 For questions regarding the implementation, please open an Issue on GitHub.
